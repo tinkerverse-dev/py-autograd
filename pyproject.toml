@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "py-autograd"
+version = "1.0.0"
+description = "Scalar reverse-mode automatic differentiation engine and MLP library in pure Python"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Valentinus Marvel" }]
+
+[tool.setuptools.packages.find]
+where = ["src"]
