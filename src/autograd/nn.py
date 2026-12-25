@@ -3,10 +3,13 @@ Neural Network Modules, Layers, Multi-Layer Perceptrons (MLP), and Optimizers.
 """
 
 from __future__ import annotations
+
 import math
 import random
 from typing import List, Union
 from .engine import Value
+
+_VALID_ACTIVATIONS = ("tanh", "relu", "sigmoid")
 
 
 class Module:
@@ -25,7 +28,10 @@ class Neuron(Module):
     """A single artificial neuron with weights, bias, and non-linear activation."""
 
     def __init__(self, nin: int, nonlin: bool = True, act: str = "tanh"):
-        # Xavier/He-like initialization
+        if isinstance(nin, bool) or not isinstance(nin, int) or nin <= 0:
+            raise ValueError("nin must be a positive integer")
+        if act not in _VALID_ACTIVATIONS:
+            raise ValueError(f"Unsupported activation {act!r}; expected one of {_VALID_ACTIVATIONS}")
         std = math.sqrt(2.0 / nin)
         self.w = [Value(random.gauss(0, std)) for _ in range(nin)]
         self.b = Value(0.0)
@@ -33,7 +39,8 @@ class Neuron(Module):
         self.act = act
 
     def __call__(self, x: List[Union[Value, float]]) -> Value:
-        # Compute w * x + b
+        if len(x) != len(self.w):
+            raise ValueError(f"Expected {len(self.w)} inputs, got {len(x)}")
         act_val = sum((wi * xi for wi, xi in zip(self.w, x)), self.b)
         if not self.nonlin:
             return act_val
@@ -52,6 +59,8 @@ class Layer(Module):
     """A layer of neurons."""
 
     def __init__(self, nin: int, nout: int, **kwargs):
+        if isinstance(nout, bool) or not isinstance(nout, int) or nout <= 0:
+            raise ValueError("nout must be a positive integer")
         self.neurons = [Neuron(nin, **kwargs) for _ in range(nout)]
 
     def __call__(self, x: List[Union[Value, float]]) -> Union[Value, List[Value]]:
@@ -66,11 +75,12 @@ class MLP(Module):
     """Multi-Layer Perceptron (feedforward neural network)."""
 
     def __init__(self, nin: int, nouts: List[int], act: str = "tanh"):
+        if not nouts:
+            raise ValueError("nouts must contain at least one layer size")
         sz = [nin] + nouts
         self.layers = []
         for i in range(len(nouts)):
             is_last = i == len(nouts) - 1
-            # Last layer typically has no activation unless specified
             self.layers.append(
                 Layer(sz[i], sz[i + 1], nonlin=not is_last, act=act)
             )
@@ -88,6 +98,10 @@ class SGD:
     """Stochastic Gradient Descent optimizer with optional L2 weight decay."""
 
     def __init__(self, parameters: List[Value], lr: float = 0.01, weight_decay: float = 0.0):
+        if not math.isfinite(lr) or lr <= 0.0:
+            raise ValueError("lr must be finite and positive")
+        if not math.isfinite(weight_decay) or weight_decay < 0.0:
+            raise ValueError("weight_decay must be finite and non-negative")
         self.parameters = parameters
         self.lr = lr
         self.weight_decay = weight_decay
@@ -112,6 +126,14 @@ class Adam:
         eps: float = 1e-8,
         weight_decay: float = 0.0,
     ):
+        if not math.isfinite(lr) or lr <= 0.0:
+            raise ValueError("lr must be finite and positive")
+        if not (0.0 <= beta1 < 1.0) or not (0.0 <= beta2 < 1.0):
+            raise ValueError("beta1 and beta2 must be within [0.0, 1.0)")
+        if not math.isfinite(eps) or eps <= 0.0:
+            raise ValueError("eps must be finite and positive")
+        if not math.isfinite(weight_decay) or weight_decay < 0.0:
+            raise ValueError("weight_decay must be finite and non-negative")
         self.parameters = parameters
         self.lr = lr
         self.beta1 = beta1
@@ -139,9 +161,10 @@ class Adam:
 
 def mse_loss(predictions: List[Value], targets: List[Union[Value, float]]) -> Value:
     """Mean Squared Error Loss."""
-    assert len(predictions) == len(targets), "predictions and targets must have same length"
-    losses = [(p - t)**2 for p, t in zip(predictions, targets)]
-    return sum(losses) * (1.0 / len(predictions))
+    if not predictions or len(predictions) != len(targets):
+        raise ValueError("predictions and targets must be non-empty and have the same length")
+    losses = [(p - t) ** 2 for p, t in zip(predictions, targets)]
+    return sum(losses, Value(0.0)) * (1.0 / len(predictions))
 
 
 class MSELoss:
@@ -153,11 +176,14 @@ class MSELoss:
 
 def bce_loss(predictions: List[Value], targets: List[Union[Value, float]], eps: float = 1e-7) -> Value:
     """Binary Cross Entropy Loss with epsilon numerical stabilization."""
-    assert len(predictions) == len(targets), "predictions and targets must have same length"
+    if not predictions or len(predictions) != len(targets):
+        raise ValueError("predictions and targets must be non-empty and have the same length")
+    if not (0.0 < eps < 0.5):
+        raise ValueError("eps must be in (0.0, 0.5)")
     losses = []
-    for p, y in zip(predictions, targets):
+    for raw_p, y in zip(predictions, targets):
+        p = raw_p if isinstance(raw_p, Value) else Value(raw_p)
         y_val = y.data if isinstance(y, Value) else float(y)
-        # Numerical guard: clamp probability inside [eps, 1 - eps]
         safe_p = p
         if p.data < eps:
             safe_p = Value(eps)
@@ -166,13 +192,15 @@ def bce_loss(predictions: List[Value], targets: List[Union[Value, float]], eps: 
 
         term = y_val * safe_p.log() + (1.0 - y_val) * (1.0 - safe_p).log()
         losses.append(-term)
-    return sum(losses) * (1.0 / len(predictions))
+    return sum(losses, Value(0.0)) * (1.0 / len(predictions))
 
 
 class BCELoss:
     """Binary Cross Entropy Loss criterion."""
 
     def __init__(self, eps: float = 1e-7):
+        if not (0.0 < eps < 0.5):
+            raise ValueError("eps must be in (0.0, 0.5)")
         self.eps = eps
 
     def __call__(self, predictions: List[Value], targets: List[Union[Value, float]]) -> Value:
@@ -190,7 +218,10 @@ class DataLoader:
         shuffle: bool = True,
         seed: Union[int, None] = None,
     ):
-        assert len(data) == len(labels), "data and labels must have same length"
+        if len(data) != len(labels):
+            raise ValueError("data and labels must have same length")
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size <= 0:
+            raise ValueError("batch_size must be a positive integer")
         self.data = data
         self.labels = labels
         self.batch_size = batch_size
@@ -211,4 +242,3 @@ class DataLoader:
             batch_data = [self.data[idx] for idx in batch_indices]
             batch_labels = [self.labels[idx] for idx in batch_indices]
             yield batch_data, batch_labels
-
