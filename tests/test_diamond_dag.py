@@ -107,3 +107,9 @@ class TestDiamondDagAndHardening(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("100% classification accuracy", proc.stdout)
+
+    def test_negative_base_fractional_and_nonfinite_power_raise_value_error(self) -> None:
+        with self.assertRaises(ValueError):
+            _ = Value(-2.0) ** 0.5
+        with self.assertRaises(ValueError):
+            _ = Value(2.0) ** float("nan")

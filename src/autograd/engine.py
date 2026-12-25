@@ -57,8 +57,12 @@ class Value:
     def __pow__(self, other: Union[int, float]) -> Value:
         if isinstance(other, bool) or not isinstance(other, (int, float)):
             raise TypeError("only int/float powers supported")
+        if not math.isfinite(other):
+            raise ValueError("exponent must be finite")
         if self.data == 0.0 and other < 0:
             raise ZeroDivisionError("0.0 cannot be raised to a negative power")
+        if self.data < 0.0 and not float(other).is_integer():
+            raise ValueError("negative base cannot be raised to a non-integer power")
         out = Value(self.data**other, (self,), f"**{other}")
 
         def _backward() -> None:
