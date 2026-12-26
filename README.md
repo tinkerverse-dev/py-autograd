@@ -1,5 +1,8 @@
 # py-autograd
 
+[![CI](https://github.com/tinkerverse-dev/py-autograd/actions/workflows/ci.yml/badge.svg)](https://github.com/tinkerverse-dev/py-autograd/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A scalar reverse-mode automatic differentiation engine and lightweight MLP library built from scratch in pure Python using only the standard library.
 
 `Value` nodes record scalar arithmetic, power, exponential, logarithm, ReLU, tanh, and numerically stable sigmoid operations into a dynamic directed acyclic graph (DAG). Calling `backward()` runs an iterative topological traversal to accumulate exact partial derivatives across arbitrary fan-out paths and deep computation chains without hitting recursion limits.
